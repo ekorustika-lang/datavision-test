@@ -23,9 +23,14 @@ function speak(text){return new Promise(res=>{
  const end=()=>{clearInterval(mouthT);m.style.transform='';setState('idle');res();};u.onboundary=ev=>{window.dvSpeechKick&&window.dvSpeechKick(ev&&ev.charIndex!=null?text.substr(ev.charIndex,4):'');};u.onend=end;u.onerror=end;speechSynthesis.speak(u);});}
 
 /* --- Odgovor: pravi AI preko Workera ili jasno označen demo --- */
+/* Privremeni kontekst: zadnjih 8 poruka samo u memoriji stranice, briše se zatvaranjem/osvježavanjem. Ništa se trajno ne sprema. */
+const HIST=[];
+const ERR={limit:"Za danas je dosegnut broj pitanja. Pokušajte sutra.",quota:"Servis je trenutno zauzet. Pokušajte malo kasnije.",disabled:"AI asistent je trenutno isključen.",origin:"Ova stranica nema dopuštenje za AI asistenta.",upstream:"AI servis trenutno ne odgovara. Pokušajte ponovno."};
 async function answer(q){
  add(q,'u');setState('thinking');let r;
- if(AI_ENDPOINT){try{const x=await fetch(AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,source:'datavision'})});const j=await x.json();r=j.reply||j.text||"Nisam dobio odgovor od servera.";}catch(e){r="Veza s AI serverom trenutno nije uspjela.";}}
+ if(AI_ENDPOINT){try{const x=await fetch(AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,source:'datavision',history:HIST.slice(-8)})});const j=await x.json().catch(()=>({}));
+  if(x.ok&&j.reply){r=j.reply;HIST.push({role:'user',text:q},{role:'model',text:r});if(HIST.length>8)HIST.splice(0,HIST.length-8);}
+  else r=ERR[j.error]||"Nisam dobio odgovor od servera. Pokušajte ponovno.";}catch(e){r="Veza s AI serverom trenutno nije uspjela.";}}
  else{await new Promise(t=>setTimeout(t,700));r="Demo način rada: AI još nije povezan. Primio sam poruku, a pravi odgovori stižu kad spojimo Ekorustika-data-ai.";}
  emo('understand',1.6);add(r,'d');await speak(r);emo('joy',2);}
 
@@ -53,4 +58,5 @@ rs();addEventListener('resize',rs);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 let dp;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;$('#install').style.display='block';});
 $('#install').onclick=async()=>{if(dp){dp.prompt();await dp.userChoice;dp=null;$('#install').style.display='none';}};
+
 
